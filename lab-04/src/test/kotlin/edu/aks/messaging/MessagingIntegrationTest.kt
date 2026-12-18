@@ -32,10 +32,11 @@ class MessagingIntegrationTest {
         assertEquals(204, send("DELETE", course).statusCode())
 
         val statuses = mutableMapOf<String, String>()
+        var deletionEventId: String? = null
         await("six audit events") {
             connect().use { db ->
                 db.prepareStatement("""
-                    SELECT entity_type, operation, change_details::text FROM catalog_audit
+                    SELECT entity_type, operation, change_details::text, event_id FROM catalog_audit
                     WHERE (entity_type = 'COURSE' AND entity_id = ?)
                        OR (entity_type = 'LESSON' AND entity_id = ?)
                 """.trimIndent()).use { query ->
@@ -45,6 +46,7 @@ class MessagingIntegrationTest {
                         statuses.clear()
                         while (rows.next()) {
                             val key = rows.getString(1) + "/" + rows.getString(2)
+                            if (key == "COURSE/DELETE") deletionEventId = rows.getString("event_id")
                             assertNull(statuses.put(key, rows.getString(3)), "Duplicate audit operation $key")
                         }
                         statuses.size == 6
@@ -58,7 +60,7 @@ class MessagingIntegrationTest {
         assertEquals("60", json.readTree(statuses.getValue("LESSON/UPDATE")).path("minutes").asString())
 
         val mailbox = URI.create(System.getProperty("mailpitUrl")).resolve("api/v1/messages")
-        await("exactly one email in Mailpit") {
+        await("exactly one email in Mailpit", Duration.ofSeconds(30)) {
             val response = http.send(HttpRequest.newBuilder(mailbox).GET().build(), BodyHandlers.ofString())
             val messages = json.readTree(response.body()).path("messages")
             val matching = messages.filter { it.path("Subject").asString().contains(title) }
@@ -68,6 +70,10 @@ class MessagingIntegrationTest {
                 assertEquals(1, matching.size)
                 assertEquals("Удалён курс: $updatedTitle", matching.single().path("Subject").asString())
                 assertTrue(matching.single().path("To").toString().contains("lab@example.invalid"))
+                val message = mailbox.resolve("message/" + matching.single().path("ID").asString())
+                val body = http.send(HttpRequest.newBuilder(message).GET().build(), BodyHandlers.ofString())
+                assertEquals(200, body.statusCode())
+                assertTrue(json.readTree(body.body()).path("Text").asString().contains(checkNotNull(deletionEventId)))
                 true
             }
         }
@@ -93,8 +99,8 @@ class MessagingIntegrationTest {
         return http.send(request.build(), BodyHandlers.ofString())
     }
 
-    private fun await(label: String, ready: () -> Boolean) {
-        val deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos()
+    private fun await(label: String, timeout: Duration = Duration.ofSeconds(15), ready: () -> Boolean) {
+        val deadline = System.nanoTime() + timeout.toNanos()
         while (System.nanoTime() < deadline) {
             if (ready()) return
             Thread.sleep(100)

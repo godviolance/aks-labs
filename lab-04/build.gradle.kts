@@ -36,6 +36,7 @@ dependencies {
 
     testImplementation(kotlin("stdlib"))
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("com.h2database:h2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

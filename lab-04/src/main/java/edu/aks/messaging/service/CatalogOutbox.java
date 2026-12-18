@@ -1,6 +1,7 @@
 package edu.aks.messaging.service;
 
 import edu.aks.catalog.model.CatalogChange;
+import edu.aks.messaging.MessagingModule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,9 +17,6 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class CatalogOutbox {
-    public static final String AUDIT_QUEUE = "catalog.audit";
-    public static final String NOTIFY_QUEUE = "catalog.notify";
-
     private final JdbcTemplate db;
     private final JmsTemplate jms;
     private final CatalogMessageCodec codec;
@@ -39,14 +37,13 @@ public class CatalogOutbox {
                 ORDER BY occurred_at, event_id LIMIT 20 FOR UPDATE SKIP LOCKED
                 """, (row, index) -> new OutboxEntry(row.getObject("event_id", UUID.class), row.getString("payload")));
         for (OutboxEntry entry : pending) {
-            sendChange(AUDIT_QUEUE, entry);
-            sendChange(NOTIFY_QUEUE, entry);
+            publishChange(entry);
             db.update("DELETE FROM catalog_outbox WHERE event_id = ?", entry.id());
         }
     }
 
-    private void sendChange(String destination, OutboxEntry entry) {
-        jms.send(destination, session -> {
+    private void publishChange(OutboxEntry entry) {
+        jms.send(MessagingModule.CHANGES_TOPIC, session -> {
             var message = session.createTextMessage(entry.payload());
             message.setStringProperty("_AMQ_DUPL_ID", entry.id().toString());
             return message;

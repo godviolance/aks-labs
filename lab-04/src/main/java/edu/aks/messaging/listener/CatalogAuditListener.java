@@ -6,7 +6,7 @@ import jakarta.jms.JMSException;
 import jakarta.jms.Message;
 import jakarta.jms.TextMessage;
 import edu.aks.messaging.service.CatalogMessageCodec;
-import edu.aks.messaging.service.CatalogOutbox;
+import edu.aks.messaging.MessagingModule;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jms.annotation.JmsListener;
@@ -21,7 +21,7 @@ public class CatalogAuditListener {
     private final JdbcTemplate db;
     private final CatalogMessageCodec codec;
 
-    @JmsListener(destination = CatalogOutbox.AUDIT_QUEUE)
+    @JmsListener(destination = MessagingModule.CHANGES_TOPIC, subscription = "audit")
     public void receiveChange(Message message) throws JMSException {
         if (message instanceof TextMessage textMessage) {
             var change = codec.decodeChange(textMessage.getText());

@@ -7,7 +7,7 @@ import jakarta.jms.JMSException;
 import jakarta.jms.Message;
 import jakarta.jms.TextMessage;
 import edu.aks.messaging.service.CatalogMessageCodec;
-import edu.aks.messaging.service.CatalogOutbox;
+import edu.aks.messaging.MessagingModule;
 import lombok.extern.slf4j.Slf4j;
 import edu.aks.messaging.configuration.CatalogMailProperties;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +27,7 @@ public class CatalogNotificationListener {
     private final CatalogMessageCodec codec;
     private final CatalogMailProperties mailProperties;
 
-    @JmsListener(destination = CatalogOutbox.NOTIFY_QUEUE)
+    @JmsListener(destination = MessagingModule.CHANGES_TOPIC, subscription = "notifications")
     @Transactional
     public void receiveChange(Message message) throws JMSException {
         if (!(message instanceof TextMessage textMessage)) {
